@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>FinanSys - Dashboard Avançado</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Segoe UI', sans-serif;
+  margin: 0;
+  background: linear-gradient(to right, #1f1f2e, #2d2d44);
+  color: #ecf0f1;
+}
+
+.light-mode {
+  background: linear-gradient(to right, #f9f9f9, #e0e0e0);
+  color: #222;
+}
+
+header {
+  background: linear-gradient(to right, #151522, #24243e);
+  padding: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #00e6a8;
+}
+
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid #00e6a8;
+}
+
+.container {
+  max-width: 1000px;
+  margin: 20px auto;
+  padding: 20px;
+  background: #2a2a40;
+  border-radius: 12px;
+}
+
+.dashboard {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.card {
+  flex: 1;
+  background: #33334d;
+  padding: 20px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.card p {
+  font-size: 26px;
+  color: #00e6a8;
+}
+
+.form, .filter {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+
+input, select, button {
+  padding: 10px;
+  border-radius: 6px;
+  border: none;
+}
+
+button {
+  background: #00e6a8;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  padding: 12px;
+  border-bottom: 1px solid #444;
+}
+
+th { color: #00e6a8; }
+
+.receita { color: #2ecc71; font-weight: bold; }
+.despesa { color: #e74c3c; font-weight: bold; }
+
+.toggle-mode {
+  background: transparent;
+  color: #00e6a8;
+  border: 1px solid #00e6a8;
+}
+</style>
+</head>
+
+<body>
+
+<!-- MODAL USUÁRIO -->
+<div id="modalUsuario" style="position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; justify-content:center; align-items:center;">
+  <div style="background:#2d2d44; padding:20px; border-radius:10px;">
+    <h2>Bem-vindo ao FinanSys</h2>
+    <input id="nomeUsuario" placeholder="Seu nome">
+    <button onclick="salvarUsuario()">Entrar</button>
+  </div>
+</div>
+
+<header>
+  <h1>📈 FinanSys</h1>
+  <div class="profile">
+    <img id="avatarUsuario" src="botão.jpg">
+    <span id="nomeSaudacao">Olá!</span>
+    <button class="toggle-mode" onclick="alternarModo()">🌗</button>
+  </div>
+</header>
+
+<div class="container">
+
+<div class="dashboard">
+  <div class="card"><h3>Saldo</h3><p id="saldo">R$ 0.00</p></div>
+  <div class="card"><h3>Receitas</h3><p id="totalReceitas">R$ 0.00</p></div>
+  <div class="card"><h3>Despesas</h3><p id="totalDespesas">R$ 0.00</p></div>
+</div>
+
+<div class="form">
+  <input id="descricao" placeholder="Descrição">
+  <input id="valor" type="number" placeholder="Valor">
+  <select id="tipo">
+    <option value="receita">Receita</option>
+    <option value="despesa">Despesa</option>
+  </select>
+  <button onclick="adicionar()">Adicionar</button>
+  <button onclick="ordenarPorValor()">🔼 Ordenar (Crescente)</button>
+</div>
+
+<div class="filter">
+  <input id="busca" placeholder="Buscar..." oninput="renderizarTabela()">
+  <select id="filtro" onchange="renderizarTabela()">
+    <option value="todos">Todos</option>
+    <option value="receita">Receitas</option>
+    <option value="despesa">Despesas</option>
+  </select>
+</div>
+
+<table>
+  <thead>
+    <tr><th>Descrição</th><th>Valor</th><th>Tipo</th><th>Ação</th></tr>
+  </thead>
+  <tbody id="tabela"></tbody>
+</table>
+
+<canvas id="grafico"></canvas>
+
+</div>
+
+<script>
+let transacoes = JSON.parse(localStorage.getItem('financas')) || [];
+let ordemCrescente = true;
+let chart;
+
+function adicionar() {
+  const descricao = descricaoEl.value.trim();
+  const valor = Number(valorEl.value);
+  const tipo = tipoEl.value;
+  if (!descricao || valor <= 0) return alert("Dados inválidos");
+
+  transacoes.push({ descricao, valor, tipo });
+  localStorage.setItem('financas', JSON.stringify(transacoes));
+  descricaoEl.value = valorEl.value = "";
+  renderizarTabela();
+}
+
+function renderizarTabela() {
+  tabela.innerHTML = "";
+  let receitas = 0, despesas = 0;
+  const filtro = filtroEl.value;
+  const termo = buscaEl.value.toLowerCase();
+
+  transacoes.forEach((t, i) => {
+    if ((filtro !== "todos" && t.tipo !== filtro) || !t.descricao.toLowerCase().includes(termo)) return;
+    tabela.innerHTML += `
+      <tr>
+        <td>${t.descricao}</td>
+        <td>R$ ${t.valor.toFixed(2)}</td>
+        <td class="${t.tipo}">${t.tipo}</td>
+        <td><button onclick="remover(${i})">❌</button></td>
+      </tr>`;
+    t.tipo === "receita" ? receitas += t.valor : despesas += t.valor;
+  });
+
+  saldo.textContent = `R$ ${(receitas - despesas).toFixed(2)}`;
+  totalReceitas.textContent = `R$ ${receitas.toFixed(2)}`;
+  totalDespesas.textContent = `R$ ${despesas.toFixed(2)}`;
+  atualizarGrafico(receitas, despesas);
+}
+
+function remover(i) {
+  transacoes.splice(i, 1);
+  localStorage.setItem('financas', JSON.stringify(transacoes));
+  renderizarTabela();
+}
+
+function ordenarPorValor() {
+  transacoes.sort((a, b) => ordemCrescente ? a.valor - b.valor : b.valor - a.valor);
+  ordemCrescente = !ordemCrescente;
+  renderizarTabela();
+}
+
+function atualizarGrafico(r, d) {
+  if (chart) chart.destroy();
+  chart = new Chart(grafico, {
+    type: 'doughnut',
+    data: { labels: ['Receitas','Despesas'], datasets:[{ data:[r||0.01,d||0.01], backgroundColor:['#2ecc71','#e74c3c'] }] }
+  });
+}
+
+function alternarModo() {
+  document.body.classList.toggle('light-mode');
+}
+
+function salvarUsuario() {
+  const nome = nomeUsuario.value.trim();
+  if (!nome) return alert("Digite seu nome");
+  localStorage.setItem('usuarioFinanSys', JSON.stringify({ nome }));
+  modalUsuario.style.display = "none";
+  nomeSaudacao.textContent = `Olá, ${nome}`;
+}
+
+window.onload = () => {
+  const u = JSON.parse(localStorage.getItem('usuarioFinanSys'));
+  if (!u) modalUsuario.style.display = "flex";
+  else nomeSaudacao.textContent = `Olá, ${u.nome}`;
+};
+
+const descricaoEl = descricao;
+const valorEl = valor;
+const tipoEl = tipo;
+const tabela = document.getElementById("tabela");
+const saldo = document.getElementById("saldo");
+const totalReceitas = document.getElementById("totalReceitas");
+const totalDespesas = document.getElementById("totalDespesas");
+const filtroEl = filtro;
+const buscaEl = busca;
+
+renderizarTabela();
+</script>
+
+</body>
+</html>
